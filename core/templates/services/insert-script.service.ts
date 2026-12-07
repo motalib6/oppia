@@ -24,6 +24,7 @@ export enum KNOWN_SCRIPTS {
   MATHJAX = 'MATHJAX',
   PENCILCODE = 'PENCILCODE',
   TURNSTILE = 'TURNSTILE',
+  GOOGLE_CHARTS = 'GOOGLE_CHARTS',
 }
 
 @Injectable({
@@ -83,6 +84,15 @@ export class InsertScriptService {
             'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
           scriptElement.async = true;
           scriptElement.defer = true;
+          break;
+        case KNOWN_SCRIPTS.GOOGLE_CHARTS:
+          // Loader for the Google Charts library, used by the pie chart
+          // in the exploration editor statistics tab (see #28444). The
+          // loader used to be included by the old exploration editor page
+          // template, which was removed when the page was migrated to
+          // Angular (see #20973), so it has to be loaded on demand here.
+          scriptElement.src = 'https://www.gstatic.com/charts/loader.js';
+          scriptElement.async = true;
           break;
         default:
           return false;

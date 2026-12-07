@@ -27,6 +27,10 @@ import {
 } from '@angular/core';
 import {Subscription} from 'rxjs';
 import {WindowDimensionsService} from 'services/contextual/window-dimensions.service';
+import {
+  InsertScriptService,
+  KNOWN_SCRIPTS,
+} from 'services/insert-script.service';
 
 export type ChartLegendPosition =
   | 'bottom'
@@ -70,10 +74,17 @@ export class PieChartComponent implements OnInit, OnDestroy, AfterViewInit {
   chart!: google.visualization.PieChart;
   directiveSubscriptions = new Subscription();
 
-  constructor(private windowDimensionsService: WindowDimensionsService) {}
+  constructor(
+    private windowDimensionsService: WindowDimensionsService,
+    private insertScriptService: InsertScriptService
+  ) {}
 
   redrawChart(): void {
-    if (this.chart !== null) {
+    // The chart is only created once the Google Charts library has loaded
+    // (see ngAfterViewInit), so there is nothing to draw until then. This
+    // also guards against resize events arriving before the library loads,
+    // which previously threw because `google` was undefined (see #28444).
+    if (this.chart && google.visualization) {
       this.chart.draw(google.visualization.arrayToDataTable(this.data), {
         title: this.options.title,
         pieHole: this.options.pieHole,
@@ -98,17 +109,26 @@ export class PieChartComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   ngAfterViewInit(): void {
-    // Need to wait for load statement in editor template to finish.
-    // https://stackoverflow.com/questions/42714876/
-    google.charts.setOnLoadCallback(() => {
-      if (!this.chart) {
-        setTimeout(() => {
-          this.chart = new google.visualization.PieChart(
-            this.pieChart.nativeElement
-          );
-          this.redrawChart();
-        });
-      }
+    // The Google Charts loader used to be included by the old exploration
+    // editor page template, which was removed when the page was migrated
+    // to Angular (see #20973). Without the loader, `google` is undefined
+    // here and the chart never renders (see #28444), so load the library
+    // on demand and only create the chart once it is ready.
+    this.insertScriptService.loadScript(KNOWN_SCRIPTS.GOOGLE_CHARTS, () => {
+      google.charts.load('current', {packages: ['corechart']});
+      // Need to wait for the library to finish loading before the
+      // chart can be created.
+      // https://stackoverflow.com/questions/42714876/
+      google.charts.setOnLoadCallback(() => {
+        if (!this.chart) {
+          setTimeout(() => {
+            this.chart = new google.visualization.PieChart(
+              this.pieChart.nativeElement
+            );
+            this.redrawChart();
+          });
+        }
+      });
     });
   }
 

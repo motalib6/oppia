@@ -29,6 +29,10 @@ import {
 } from '@angular/core/testing';
 import {FormsModule} from '@angular/forms';
 import {WindowDimensionsService} from 'services/contextual/window-dimensions.service';
+import {
+  InsertScriptService,
+  KNOWN_SCRIPTS,
+} from 'services/insert-script.service';
 import {PieChartComponent} from './pie-chart.component';
 
 describe('Pie Chart component', () => {
@@ -36,6 +40,7 @@ describe('Pie Chart component', () => {
   let fixture: ComponentFixture<PieChartComponent>;
   let resizeEvent = new EventEmitter();
   let mockedChart: google.visualization.PieChart;
+  let mockInsertScriptService: jasmine.SpyObj<InsertScriptService>;
 
   class MockWindowDimensionsService {
     getResizeEvent() {
@@ -44,6 +49,10 @@ describe('Pie Chart component', () => {
   }
 
   beforeEach(waitForAsync(() => {
+    mockInsertScriptService = jasmine.createSpyObj('InsertScriptService', [
+      'loadScript',
+      'hasScriptLoaded',
+    ]);
     TestBed.configureTestingModule({
       imports: [HttpClientTestingModule, FormsModule],
       declarations: [PieChartComponent],
@@ -52,6 +61,7 @@ describe('Pie Chart component', () => {
           provide: WindowDimensionsService,
           useClass: MockWindowDimensionsService,
         },
+        {provide: InsertScriptService, useValue: mockInsertScriptService},
       ],
       schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
@@ -65,6 +75,15 @@ describe('Pie Chart component', () => {
       draw: () => {},
       data: 1,
     } as unknown as google.visualization.PieChart;
+
+    // Simulate the Google Charts loader script having loaded, so the
+    // callback passed to loadScript runs immediately.
+    mockInsertScriptService.loadScript.and.callFake((script, callback) => {
+      if (callback) {
+        callback();
+      }
+      return true;
+    });
 
     // This approach was choosen because spyOnProperty() doesn't work on
     // properties that doesn't have a get access type.
@@ -106,6 +125,7 @@ describe('Pie Chart component', () => {
         },
       },
       charts: {
+        load: () => {},
         setOnLoadCallback: (callback: () => void) => {
           callback();
         },
@@ -129,6 +149,7 @@ describe('Pie Chart component', () => {
         },
       },
       charts: {
+        load: () => {},
         setOnLoadCallback: (callback: () => void) => {
           callback();
         },
@@ -158,6 +179,7 @@ describe('Pie Chart component', () => {
         },
       },
       charts: {
+        load: () => {},
         setOnLoadCallback: (callback: () => void) => {
           callback();
         },
@@ -195,4 +217,45 @@ describe('Pie Chart component', () => {
 
     expect(component.redrawChart).toHaveBeenCalled();
   }));
+
+  it('should load the Google Charts library on view init', fakeAsync(() => {
+    spyOnProperty(window, 'google').and.returnValue({
+      visualization: {
+        PieChart: class Mockdraw {
+          constructor(value: string) {}
+          draw() {}
+        },
+      },
+      charts: {
+        load: () => {},
+        setOnLoadCallback: (callback: () => void) => {
+          callback();
+        },
+      },
+    } as unknown as typeof google);
+
+    component.ngAfterViewInit();
+    tick();
+
+    expect(mockInsertScriptService.loadScript).toHaveBeenCalledWith(
+      KNOWN_SCRIPTS.GOOGLE_CHARTS,
+      jasmine.any(Function)
+    );
+  }));
+
+  it(
+    'should not redraw the chart when the Google Charts library ' +
+      'has not loaded',
+    () => {
+      // The setup leaves `google` as an empty object with no
+      // `visualization` property, matching a page where the loader script
+      // has not run yet (see #28444). Redrawing must be a no-op instead
+      // of throwing.
+      spyOn(mockedChart, 'draw');
+
+      component.redrawChart();
+
+      expect(mockedChart.draw).not.toHaveBeenCalled();
+    }
+  );
 });
