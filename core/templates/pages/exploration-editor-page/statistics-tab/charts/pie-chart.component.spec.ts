@@ -244,18 +244,42 @@ describe('Pie Chart component', () => {
   }));
 
   it(
-    'should not redraw the chart when the Google Charts library ' +
-      'has not loaded',
+    'should not redraw the chart when google is undefined',
     () => {
-      // The setup leaves `google` as an empty object with no
-      // `visualization` property, matching a page where the loader script
-      // has not run yet (see #28444). Redrawing must be a no-op instead
-      // of throwing.
+      // The loader script has not run at all, so `google` itself is
+      // undefined (see #28444). Redrawing must be a no-op instead of
+      // throwing a ReferenceError.
+      delete window.google;
       spyOn(mockedChart, 'draw');
 
       component.redrawChart();
 
       expect(mockedChart.draw).not.toHaveBeenCalled();
     }
+  );
+
+  it(
+    'should load the chart library when PieChart is not loaded yet',
+    fakeAsync(() => {
+      const loadSpy = jasmine.createSpy('load');
+      spyOnProperty(window, 'google').and.returnValue({
+        visualization: {},
+        charts: {
+          load: loadSpy,
+          setOnLoadCallback: (callback: () => void) => {
+            callback();
+          },
+        },
+      } as unknown as typeof google);
+      // The chart already exists from the setup, so the load callback
+      // does not try to create a new PieChart from the not-yet-loaded
+      // library.
+      component.ngAfterViewInit();
+      tick();
+
+      expect(loadSpy).toHaveBeenCalledWith('current', {
+        packages: ['corechart'],
+      });
+    })
   );
 });

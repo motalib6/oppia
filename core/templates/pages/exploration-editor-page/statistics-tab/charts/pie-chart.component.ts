@@ -84,7 +84,13 @@ export class PieChartComponent implements OnInit, OnDestroy, AfterViewInit {
     // (see ngAfterViewInit), so there is nothing to draw until then. This
     // also guards against resize events arriving before the library loads,
     // which previously threw because `google` was undefined (see #28444).
-    if (this.chart && google.visualization) {
+    // The `typeof` check is needed because referencing `google` directly
+    // would itself throw while the library is still loading.
+    if (
+      this.chart &&
+      typeof google !== 'undefined' &&
+      google.visualization
+    ) {
       this.chart.draw(google.visualization.arrayToDataTable(this.data), {
         title: this.options.title,
         pieHole: this.options.pieHole,
@@ -115,7 +121,13 @@ export class PieChartComponent implements OnInit, OnDestroy, AfterViewInit {
     // here and the chart never renders (see #28444), so load the library
     // on demand and only create the chart once it is ready.
     this.insertScriptService.loadScript(KNOWN_SCRIPTS.GOOGLE_CHARTS, () => {
-      google.charts.load('current', {packages: ['corechart']});
+      // The loader script has loaded by the time this callback runs, so
+      // `google.charts` is defined here. If the chart package is already
+      // loaded (for example, the component was re-created), do not load
+      // it again.
+      if (!google.visualization?.PieChart) {
+        google.charts.load('current', {packages: ['corechart']});
+      }
       // Need to wait for the library to finish loading before the
       // chart can be created.
       // https://stackoverflow.com/questions/42714876/
